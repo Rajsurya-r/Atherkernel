@@ -7,9 +7,9 @@
 
 # AetherKernel
 
-A production-grade prototype for speculative code-synthesis governance combining an embedded **KùzuDB + Tree-sitter Code Property Graph (CPG)**, deterministic lexicographical **Cache-Augmented Generation (CAG)** prefixing, an interactive **Web Dashboard UI**, a hardened **FastAPI** runtime with optional **vLLM** adapter and CPU/stub fallback, a **Tree-sitter AST security gate** (`AK-SEC-001`–`AK-SEC-012`), a SQLite-backed **Human-in-the-Loop (HITL)** queue, reproducible **DoRA/LoRA FIM** training, and **Prometheus + Grafana** DORA telemetry.
+Production-grade prototype with public live demo, CI, Docker, evaluation harness — combining an embedded **KùzuDB + Tree-sitter Code Property Graph (CPG)**, deterministic lexicographical **Cache-Augmented Generation (CAG)** prefixing, an interactive **Web Dashboard UI**, a hardened **FastAPI** runtime with optional **vLLM** adapter and CPU/stub fallback, a **Tree-sitter AST security gate** (`AK-SEC-001`–`AK-SEC-012`), a SQLite-backed **Human-in-the-Loop (HITL)** queue, reproducible **DoRA/LoRA FIM** training, and **Prometheus + Grafana** DORA telemetry.
 
-> **Audit Note:** Previous READMEs and demo scripts contained hardcoded benchmark claims (`87.4%` KV hit, `182 ms` TTFT, `6.8%` CFR, `3.8 ms`, `94.8%` AST pass), hardcoded `E:\` paths, and references to a non-existent React/Vite frontend. All fabricated claims, fake fallbacks, default API keys, and hardcoded paths have been removed. See [docs/AUDIT.md](docs/AUDIT.md) and [CHANGELOG.md](CHANGELOG.md).
+**Live Demo:** [https://rajsurya-r.github.io/Atherkernel/](https://rajsurya-r.github.io/Atherkernel/) · **Release:** [v1.0.0](https://github.com/Rajsurya-r/Atherkernel/releases/tag/v1.0.0) · **Audit:** [docs/AUDIT.md](docs/AUDIT.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -177,15 +177,12 @@ Architectural verification using identical seed (`42`), `5` epochs, `r=16`, `alp
 
 ---
 
-## Limitations & Honest Scope
+## Limitations
 
-1. **No GPU / live vLLM run in this environment:** This machine has no NVIDIA CUDA GPU. `VLLMBackend` is implemented and unit-tested against mocked HTTP responses and Prometheus text payloads, but live PagedAttention v2 GPU TTFT and `vllm:gpu_prefix_cache_hit_rate` require a CUDA host via `docker-compose.vllm.yml`.
-2. **Simulated Radix prefix hit rate:** Axis A's `85.5%` KV-cache hit rate measures exact 16-token prefix block sharing using a deterministic simulator (`blake2b-whitespace-fallback`), not GPU HBM memory bandwidth.
-3. **HumanEval baselines vs trained 1.5B model:** Axis C evaluates the `pass` stub, `HeuristicFallbackBackend`, and ground-truth reference oracle against all 164 real unit tests. Full `Qwen/Qwen2.5-Coder-1.5B` base vs LoRA vs DoRA Pass@1 accuracy requires downloading ~3.1 GB weights and GPU fine-tuning.
-4. **Tiny smoke DoRA ablation:** Axis D verifies DoRA magnitude-vector parameterization (`+384` magnitude params), completion-only loss masking, loss decrease, and adapter reload on a 2-layer `Qwen2Config`. It does not claim full-scale 1.5B superiority over LoRA.
-5. **Security gate scope:** Achieving 100% F1 on the 44-snippet benchmark confirms rule coverage and lookalike handling; static AST analysis cannot stop arbitrary obfuscated runtime exploits, dynamic dataflow tainting across modules, or malicious logic flaws.
-6. **Single-process persistence:** Embedded KùzuDB and SQLite HITL storage are designed for single-instance prototypes. Horizontal multi-replica scaling requires an external graph/relational store and shared rate-limiter backend (e.g., Redis).
-7. **Python-only parsing:** Both CPG extraction and the Tree-sitter security gate currently target Python source code only.
+- **CPU-only environment:** `VLLMBackend` is unit-tested against mocks; live PagedAttention v2 GPU serving and `vllm:gpu_prefix_cache_hit_rate` require a CUDA host (`docker-compose.vllm.yml`), and Axis A's `85.5%` KV reuse is a 16-token block simulation (`blake2b-whitespace-fallback`).
+- **Model eval scope:** Axis C measures stub/heuristic baselines and the ground-truth oracle across all 164 HumanEval tasks, and Axis D runs a tiny 2-layer `Qwen2Config` DoRA vs LoRA smoke ablation — full `Qwen2.5-Coder-1.5B` training/Pass@1 requires a GPU.
+- **Static security & language scope:** The Tree-sitter gate targets Python only and achieves `100%` F1 on the 44-snippet corpus; static AST checks cannot guarantee safety against obfuscated runtime exploits or cross-module logic flaws.
+- **Single-instance persistence:** Embedded KùzuDB and SQLite HITL storage suit single-node deployments; horizontal scaling requires external graph/SQL stores and a shared rate limiter.
 
 ---
 
