@@ -1,11 +1,50 @@
-﻿__pycache__/
-*.pyc
+# Python & tooling caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
 .pytest_cache/
-test_kuzu*
-aether_kuzu_db/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+*.egg-info/
+dist/
+build/
+
+# Environments & secrets
+.env
+.venv/
+venv/
+env/
+ENV/
+
+# Runtime databases & artifacts
+*kuzu_db*
+*test_db*
+*_db*
+*.kuzu
+*.sqlite3
+*.sqlite3-*
+aether_dora_adapter/
 *.safetensors
 *.bin
-aether_dora_adapter/
-aether_dora_adapter.zip
+*.pt
+*.zip
 huggingface_cache/
 torch_cache/
+
+# Local reference PDFs (kept locally, excluded from repository commits)
+MORATTU*.pdf
+AetherKernel_Complete_Build_Guide*.pdf
+
+# Logs & OS files
+logs/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

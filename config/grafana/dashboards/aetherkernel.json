@@ -1,0 +1,82 @@
+{
+  "title": "AetherKernel DORA & Runtime Telemetry",
+  "uid": "aetherkernel-dora-v1",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["aetherkernel", "dora", "llmops"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Change Failure Rate (%)",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {
+          "expr": "(sum(rate(aether_change_failures_total[5m])) / clamp_min(sum(rate(aether_deployments_total[5m])) + sum(rate(aether_change_failures_total[5m])), 0.0001)) * 100",
+          "legendFormat": "CFR %"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "KV / Prefix Cache Hit Ratio (%)",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {
+          "expr": "aether_kv_cache_hit_ratio * 100",
+          "legendFormat": "KV Hit %"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Accepted Completions (Total)",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {
+          "expr": "aether_deployments_total",
+          "legendFormat": "Deployments"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "HITL Escalations (Total)",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {
+          "expr": "aether_hitl_escalations_total",
+          "legendFormat": "HITL"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Synthesis Lead Time p95 (s)",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(aether_lead_time_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95 Lead Time"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Tree-sitter Security Blocks by Rule",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum by (rule_id) (rate(aether_security_blocks_total[5m]))",
+          "legendFormat": "{{rule_id}}"
+        }
+      ]
+    }
+  ]
+}

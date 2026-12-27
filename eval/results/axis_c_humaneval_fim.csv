@@ -1,0 +1,4 @@
+system,tasks,pass_at_1,ast_valid_rate,security_clean_rate,cfr_syntax_pct,mean_gen_latency_ms,p95_gen_latency_ms,peak_mem_kb
+baseline_pass_stub,164,0.0061,0.9268,0.9939,7.32,0.0034,0.0054,106.21
+baseline_heuristic_template,164,0.0061,0.9268,0.9939,7.32,0.1457,0.1995,76.19
+reference_oracle_ground_truth,164,1.0,1.0,0.9939,0.0,0.0043,0.0064,131.93

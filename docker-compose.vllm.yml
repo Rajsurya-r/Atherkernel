@@ -1,0 +1,45 @@
+# Optional GPU overlay for real vLLM PagedAttention v2 prefix caching.
+# Usage (Linux + NVIDIA Container Toolkit required):
+#   docker compose -f docker-compose.yml -f docker-compose.vllm.yml up -d
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.6.6
+    container_name: aether_vllm
+    restart: unless-stopped
+    ipc: host
+    ports:
+      - "8001:8000"
+    environment:
+      - HUGGING_FACE_HUB_TOKEN=${HUGGING_FACE_HUB_TOKEN:-}
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    command:
+      - "--model"
+      - "${AETHER_MODEL_ID:-Qwen/Qwen2.5-Coder-1.5B}"
+      - "--enable-prefix-caching"
+      - "--block-size"
+      - "16"
+      - "--gpu-memory-utilization"
+      - "0.85"
+      - "--max-model-len"
+      - "2048"
+      - "--port"
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  aetherkernel:
+    environment:
+      - AETHER_INFERENCE_BACKEND=vllm
+      - AETHER_VLLM_BASE_URL=http://vllm:8000
+      - AETHER_ALLOW_FALLBACK=true
+    depends_on:
+      - vllm
+
+volumes:
+  hf_cache:

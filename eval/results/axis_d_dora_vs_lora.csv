@@ -1,0 +1,3 @@
+method,use_dora,total_params,trainable_params,magnitude_params,trainable_pct,initial_train_loss,final_train_loss,loss_delta,initial_val_loss,final_val_loss,duration_s,rss_delta_mb,adapter_size_kb,reload_verified
+lora,False,154176,14336,0,9.2985,6.266166,5.887824,0.378342,6.253378,5.909918,0.7744,34.42,64.31,True
+dora,True,154560,14720,384,9.5238,6.266166,5.889746,0.37642,6.253378,5.91231,0.8964,19.95,66.83,True

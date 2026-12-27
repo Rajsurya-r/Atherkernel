@@ -1,10 +1,11 @@
-﻿kuzu
-tree-sitter
-tree-sitter-python
-prometheus-client
-requests
-torch
-transformers
-peft
-datasets
-accelerate
+# Core AetherKernel runtime dependencies (CPU-lean; <150 MB)
+kuzu>=0.11.0
+tree-sitter>=0.23.0
+tree-sitter-python>=0.23.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.8.0
+pydantic-settings>=2.4.0
+prometheus-client>=0.20.0
+requests>=2.32.0
+psutil>=5.9.0

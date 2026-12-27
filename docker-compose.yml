@@ -1,16 +1,88 @@
-﻿version: '3.8'
 services:
+  aetherkernel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aether_runtime
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "8000:8000"
+    environment:
+      - AETHER_ENVIRONMENT=${AETHER_ENVIRONMENT:-development}
+      - AETHER_HOST=0.0.0.0
+      - AETHER_PORT=8000
+      - AETHER_LOG_LEVEL=${AETHER_LOG_LEVEL:-INFO}
+      - AETHER_DB_PATH=/data/aether_kuzu_db
+      - AETHER_HITL_DB_PATH=/data/aether_hitl.sqlite3
+      - AETHER_INFERENCE_BACKEND=${AETHER_INFERENCE_BACKEND:-auto}
+      - AETHER_VLLM_BASE_URL=${AETHER_VLLM_BASE_URL:-}
+      - AETHER_ALLOW_FALLBACK=${AETHER_ALLOW_FALLBACK:-true}
+      - AETHER_AUTH_REQUIRED=${AETHER_AUTH_REQUIRED:-true}
+      # Set AETHER_API_KEY in .env before running outside local development.
+      - AETHER_API_KEY=${AETHER_API_KEY:-change-me-local-dev-key}
+      - AETHER_RATE_LIMIT_PER_MINUTE=${AETHER_RATE_LIMIT_PER_MINUTE:-60}
+      - AETHER_RATE_LIMIT_BURST=${AETHER_RATE_LIMIT_BURST:-20}
+    volumes:
+      - aether_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   prometheus:
     image: prom/prometheus:v2.53.0
     container_name: aether_prometheus
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "9090:9090"
     volumes:
-      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    depends_on:
+      aetherkernel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
   grafana:
     image: grafana/grafana:11.1.0
     container_name: aether_grafana
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-change-me-in-prod}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  aether_data:
+  prom_data:
+  grafana_data:

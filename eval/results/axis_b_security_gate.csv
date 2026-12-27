@@ -1,0 +1,6 @@
+system,tp,fp,fn,tn,precision,recall,f1,accuracy,fpr,fnr,mean_latency_ms,p95_latency_ms,peak_mem_kb
+baseline_regex_scanner,9,4,15,16,0.6923,0.375,0.4865,0.5682,0.2,0.625,0.0241,0.0083,4.45
+baseline_legacy_stdlib_ast,7,0,17,20,1.0,0.2917,0.4516,0.6136,0.0,0.7083,0.2048,0.4872,53.62
+ablation_treesitter_no_alias,22,0,2,20,1.0,0.9167,0.9565,0.9545,0.0,0.0833,0.6909,1.1838,30.6
+ablation_treesitter_no_syntax_block,24,0,0,20,1.0,1.0,1.0,1.0,0.0,0.0,0.6869,0.9354,29.68
+aetherkernel_treesitter_full,24,0,0,20,1.0,1.0,1.0,1.0,0.0,0.0,0.8097,1.494,29.68

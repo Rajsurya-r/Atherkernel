@@ -1,0 +1,7 @@
+system,queries,mean_latency_ms,p50_latency_ms,p95_latency_ms,peak_mem_kb,dep_recall_2hop,prefix_determinism_rate,simulated_kv_block_hit_ratio,total_blocks,reused_blocks
+baseline_shuffled_rag,60,0.0466,0.0442,0.0692,1771.23,1.0,0.0,0.1078,1920,207
+ablation_kuzu_1hop_cached,60,0.4817,0.0497,5.0424,43.33,0.9694,1.0,0.8611,180,155
+ablation_kuzu_2hop_unsorted_cold,60,5.5508,5.476,6.6979,44.19,1.0,1.0,0.8548,186,159
+ablation_kuzu_2hop_sorted_uncached,60,5.6944,5.5249,7.2137,44.17,1.0,1.0,0.8548,186,159
+aetherkernel_2hop_cag_cached,60,0.502,0.0478,6.3913,47.03,1.0,1.0,0.8548,186,159
+ablation_kuzu_3hop_uncached,60,5.9329,5.8135,7.5485,44.17,1.0,1.0,0.8548,186,159
