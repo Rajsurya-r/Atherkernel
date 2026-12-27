@@ -1,5 +1,6 @@
 "use strict";
 
+const DEFAULT_LIVE_API = "https://aetherkernel-demo.onrender.com";
 let bundle = null;
 let liveApiBase = "";
 
@@ -172,8 +173,8 @@ function renderEvalTables(ev) {
   });
 }
 
-async function connectLive() {
-  showError("");
+async function connectLive(silent = false) {
+  if (!silent) showError("");
   const raw = $("api-url-input").value.trim().replace(/\/+$/, "");
   if (!raw) return;
   try {
@@ -186,7 +187,7 @@ async function connectLive() {
     $("code-editor").readOnly = false;
     $("run-live-btn").classList.remove("hidden");
   } catch (err) {
-    showError(`Could not reach live API (${raw}/health): ${err.message}`);
+    if (!silent) showError(`Could not reach live API (${raw}/health): ${err.message}`);
   }
 }
 
@@ -210,8 +211,9 @@ async function runLive() {
 
 async function init() {
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => activateTab(b.dataset.tab)));
-  $("connect-btn").addEventListener("click", connectLive);
+  $("connect-btn").addEventListener("click", () => connectLive(false));
   $("run-live-btn").addEventListener("click", runLive);
+  if (!$("api-url-input").value) $("api-url-input").value = DEFAULT_LIVE_API;
   try {
     const resp = await fetch("demo_data.json");
     bundle = await resp.json();
@@ -225,6 +227,8 @@ async function init() {
     });
     renderSample(bundle.samples[0]);
     renderEvalTables(bundle.evaluation);
+    // Auto-connect to the live Render backend silently (falls back to snapshot while waking)
+    connectLive(true);
   } catch (err) {
     showError(`Failed to load demo_data.json: ${err.message}`);
   }

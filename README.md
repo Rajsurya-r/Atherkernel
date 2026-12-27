@@ -1,6 +1,6 @@
 [![AetherKernel CI Pipeline](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml)
+[![Live API & UI](https://img.shields.io/badge/Live%20API%20%2B%20UI-Render-46E3B7?logo=render&logoColor=000)](https://aetherkernel-demo.onrender.com/)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2ea043?logo=githubpages&logoColor=white)](https://rajsurya-r.github.io/Atherkernel/)
-[![Deploy to Render](https://img.shields.io/badge/Deploy%20API%2BUI-Render%20Free-46E3B7?logo=render&logoColor=000)](https://render.com/deploy?repo=https://github.com/Rajsurya-r/Atherkernel)
 [![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-58a6ff.svg)](https://github.com/Rajsurya-r/Atherkernel/releases/tag/v1.0.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -9,13 +9,14 @@
 
 Production-grade prototype with public live demo, CI, Docker, evaluation harness — combining an embedded **KùzuDB + Tree-sitter Code Property Graph (CPG)**, deterministic lexicographical **Cache-Augmented Generation (CAG)** prefixing, an interactive **Web Dashboard UI**, a hardened **FastAPI** runtime with optional **vLLM** adapter and CPU/stub fallback, a **Tree-sitter AST security gate** (`AK-SEC-001`–`AK-SEC-012`), a SQLite-backed **Human-in-the-Loop (HITL)** queue, reproducible **DoRA/LoRA FIM** training, and **Prometheus + Grafana** DORA telemetry.
 
-**Live Demo:** [https://rajsurya-r.github.io/Atherkernel/](https://rajsurya-r.github.io/Atherkernel/) · **Release:** [v1.0.0](https://github.com/Rajsurya-r/Atherkernel/releases/tag/v1.0.0) · **Audit:** [docs/AUDIT.md](docs/AUDIT.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Live API + UI:** [https://aetherkernel-demo.onrender.com/](https://aetherkernel-demo.onrender.com/) ([`/docs`](https://aetherkernel-demo.onrender.com/docs) · [`/health`](https://aetherkernel-demo.onrender.com/health)) · **Pages Demo:** [https://rajsurya-r.github.io/Atherkernel/](https://rajsurya-r.github.io/Atherkernel/) · **Release:** [v1.0.0](https://github.com/Rajsurya-r/Atherkernel/releases/tag/v1.0.0) · **Audit:** [docs/AUDIT.md](docs/AUDIT.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
 ## Interactive Web UI Demo
 
-**Try it publicly right now (no GPU, no login):** [https://rajsurya-r.github.io/Atherkernel/](https://rajsurya-r.github.io/Atherkernel/)
+- **Live FastAPI + KùzuDB Backend & UI (Render Free Tier):** [https://aetherkernel-demo.onrender.com/](https://aetherkernel-demo.onrender.com/) — [OpenAPI `/docs`](https://aetherkernel-demo.onrender.com/docs) · [`/health`](https://aetherkernel-demo.onrender.com/health) · [`/readyz`](https://aetherkernel-demo.onrender.com/readyz) · [`/metrics`](https://aetherkernel-demo.onrender.com/metrics)
+- **Fast Static Snapshot Demo (GitHub Pages, auto-connects to Live API):** [https://rajsurya-r.github.io/Atherkernel/](https://rajsurya-r.github.io/Atherkernel/) *(Render free instances sleep after inactivity; first wake can take ~30–60s)*
 
 Deploy your own free public API+UI backend in one click:
 - **Render (Free Docker):** `render.yaml` — [Deploy to Render](https://render.com/deploy?repo=https://github.com/Rajsurya-r/Atherkernel)
