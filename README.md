@@ -1,12 +1,36 @@
 [![AetherKernel CI Pipeline](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2ea043?logo=githubpages&logoColor=white)](https://rajsurya-r.github.io/Atherkernel/)
+[![Deploy to Render](https://img.shields.io/badge/Deploy%20API%2BUI-Render%20Free-46E3B7?logo=render&logoColor=000)](https://render.com/deploy?repo=https://github.com/Rajsurya-r/Atherkernel)
+[![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-58a6ff.svg)](https://github.com/Rajsurya-r/Atherkernel/releases/tag/v1.0.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 # AetherKernel
 
-A production-grade prototype for speculative code-synthesis governance combining an embedded **KùzuDB + Tree-sitter Code Property Graph (CPG)**, deterministic lexicographical **Cache-Augmented Generation (CAG)** prefixing, a hardened **FastAPI** runtime with optional **vLLM** adapter and CPU/stub fallback, a **Tree-sitter AST security gate** (`AK-SEC-001`–`AK-SEC-012`), a SQLite-backed **Human-in-the-Loop (HITL)** queue, reproducible **DoRA/LoRA FIM** training, and **Prometheus + Grafana** DORA telemetry.
+A production-grade prototype for speculative code-synthesis governance combining an embedded **KùzuDB + Tree-sitter Code Property Graph (CPG)**, deterministic lexicographical **Cache-Augmented Generation (CAG)** prefixing, an interactive **Web Dashboard UI**, a hardened **FastAPI** runtime with optional **vLLM** adapter and CPU/stub fallback, a **Tree-sitter AST security gate** (`AK-SEC-001`–`AK-SEC-012`), a SQLite-backed **Human-in-the-Loop (HITL)** queue, reproducible **DoRA/LoRA FIM** training, and **Prometheus + Grafana** DORA telemetry.
 
-> **Audit Note:** Previous READMEs and demo scripts contained hardcoded benchmark claims (`87.4%` KV hit, `182 ms` TTFT, `6.8%` CFR, `3.8 ms`, `94.8%` AST pass), hardcoded `E:\` paths, and references to a non-existent React/Vite frontend. All fabricated claims, fake fallbacks, and hardcoded paths have been removed. See [docs/AUDIT.md](docs/AUDIT.md) for the full claim-by-claim audit.
+> **Audit Note:** Previous READMEs and demo scripts contained hardcoded benchmark claims (`87.4%` KV hit, `182 ms` TTFT, `6.8%` CFR, `3.8 ms`, `94.8%` AST pass), hardcoded `E:\` paths, and references to a non-existent React/Vite frontend. All fabricated claims, fake fallbacks, default API keys, and hardcoded paths have been removed. See [docs/AUDIT.md](docs/AUDIT.md) and [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Interactive Web UI Demo
+
+**Try it publicly right now (no GPU, no login):** [https://rajsurya-r.github.io/Atherkernel/](https://rajsurya-r.github.io/Atherkernel/)
+
+Deploy your own free public API+UI backend in one click:
+- **Render (Free Docker):** `render.yaml` — [Deploy to Render](https://render.com/deploy?repo=https://github.com/Rajsurya-r/Atherkernel)
+- **Railway:** `railway.json` (Dockerfile builder, `/health` probe)
+- **Hugging Face Spaces (Free CPU Docker):** `deploy/huggingface_space/README.md` (`PORT=7860`, `AETHER_DEMO_MODE=true`)
+
+![AetherKernel Interactive Demo](docs/assets/demo.gif)
+
+| Workbench & 2-Hop CPG Graph | Tree-sitter Security Gate (`AK-SEC-*`) |
+| :---: | :---: |
+| ![Workbench Dashboard](docs/assets/dashboard.png) | ![Security Gate Findings](docs/assets/security_gate.png) |
+| **CAG Prefix & FIM Infill Sandbox** | **Health Probes & Prometheus Telemetry** |
+| ![Infill Demo](docs/assets/infill_demo.png) | ![Health and Telemetry](docs/assets/metrics_health.png) |
+
+Every panel clearly distinguishes **`REAL`** (executed live by KùzuDB, Tree-sitter, and `ast.parse+compile`) from **`SIMULATED`** (16-token Radix KV block model or offline heuristic infill fallback).
 
 ---
 
@@ -57,21 +81,24 @@ python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt pytest pytest-cov httpx ruff mypy bandit PyYAML
 
-# 3. Configure environment (no hardcoded paths or secrets)
+# 3. Configure environment (zero default API keys or passwords committed)
 cp .env.example .env
 export AETHER_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export GRAFANA_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+export AETHER_DEMO_MODE=true
 export AETHER_INFERENCE_BACKEND=stub
 
-# 4. Run tests, lint, typecheck, and security checks (~1 min)
-python -m pytest tests/ -v --cov=src --cov-report=term-missing
-ruff check src train eval tests serve_model.py main.py eval_benchmarks.py run_exam_demo.py
+# 4. Run tests (85% coverage gate), lint, typecheck, and security checks (~1 min)
+python -m pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85
+ruff check src train eval tests scripts serve_model.py main.py eval_benchmarks.py run_exam_demo.py
 mypy src
-bandit -c pyproject.toml -r src train eval serve_model.py main.py eval_benchmarks.py run_exam_demo.py -ll
+bandit -c pyproject.toml -r src train eval scripts serve_model.py main.py eval_benchmarks.py run_exam_demo.py -ll
 
-# 5. Start the FastAPI server and check liveness/readiness/metrics
+# 5. Start the FastAPI server + Web UI Dashboard
 uvicorn src.api:get_default_app --factory --host 127.0.0.1 --port 8000 &
-curl -s http://127.0.0.1:8000/healthz
+curl -s http://127.0.0.1:8000/health
 curl -s http://127.0.0.1:8000/readyz
+# Open http://127.0.0.1:8000/ (Web Dashboard) or http://127.0.0.1:8000/docs (OpenAPI)
 curl -s -X POST http://127.0.0.1:8000/v1/gate/verify \
   -H "X-API-Key: $AETHER_API_KEY" \
   -H "Content-Type: application/json" \

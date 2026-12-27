@@ -1,0 +1,30 @@
+# Render Free-Tier Blueprint (https://render.com/docs/blueprint-spec)
+services:
+  - type: web
+    name: aetherkernel-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: AETHER_ENVIRONMENT
+        value: production
+      - key: AETHER_DEMO_MODE
+        value: "true"
+      - key: AETHER_INFERENCE_BACKEND
+        value: stub
+      - key: AETHER_ALLOW_FALLBACK
+        value: "true"
+      - key: AETHER_AUTH_REQUIRED
+        value: "true"
+      - key: AETHER_API_KEY
+        generateValue: true
+      - key: AETHER_RATE_LIMIT_PER_MINUTE
+        value: "60"
+      - key: AETHER_DEMO_RATE_LIMIT_PER_MINUTE
+        value: "30"
+      - key: AETHER_DB_PATH
+        value: /tmp/aether_kuzu_db
+      - key: AETHER_HITL_DB_PATH
+        value: /tmp/aether_hitl.sqlite3

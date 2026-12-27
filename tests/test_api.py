@@ -170,3 +170,72 @@ def test_cpg_gate_infill_and_hitl_lifecycle(tmp_path: Path) -> None:
         assert decided.status_code == 200
         assert decided.json()["status"] == "approved"
         assert decided.json()["decided_by"] == "reviewer_1"
+
+
+def test_health_alias_and_demo_mode_disabled_by_default(tmp_path: Path) -> None:
+    with _make_client(tmp_path) as client:
+        h = client.get("/health")
+        assert h.status_code == 200
+        body = h.json()
+        assert body["status"] == "ok"
+        assert body["demo_mode"] is False
+        assert body["cpg_ok"] is True
+        assert body["uptime_seconds"] >= 0.0
+
+        assert client.get("/api/demo/info").status_code == 403
+        assert client.post("/api/demo/analyze", json={"sample_id": "network_pipeline"}).status_code == 403
+        assert client.get("/api/demo/metrics").status_code == 403
+
+
+def test_demo_mode_flow_limits_and_cors_wildcard_rejected(tmp_path: Path) -> None:
+    cfg = Settings(
+        db_path=str(tmp_path / "demo_kuzu"),
+        hitl_db_path=str(tmp_path / "demo_hitl.sqlite3"),
+        inference_backend="stub",
+        allow_fallback=True,
+        auth_required=True,
+        api_key=TEST_KEY,
+        demo_mode=True,
+        demo_max_code_chars=2000,
+        demo_rate_limit_per_minute=30,
+        demo_rate_limit_burst=10,
+        cors_origins="*, https://rajsurya-r.github.io",
+    )
+    assert cfg.get_cors_origins() == ["https://rajsurya-r.github.io"]
+
+    with TestClient(create_app(settings=cfg)) as client:
+        info = client.get("/api/demo/info")
+        assert info.status_code == 200
+        assert info.json()["demo_mode"] is True
+        assert len(info.json()["samples"]) >= 4
+
+        page = client.get("/demo")
+        assert page.status_code == 200
+        assert "AetherKernel" in page.text
+
+        # Safe sample
+        ok = client.post("/api/demo/analyze", json={"sample_id": "network_pipeline", "max_hops": 2})
+        assert ok.status_code == 200
+        ok_data = ok.json()
+        assert ok_data["security_report"]["valid"] is True
+        assert len(ok_data["graph"]["nodes"]) >= 5
+        assert "SIMULATED" in ok_data["radix_simulation"]["label"]
+        assert "REAL" in ok_data["cag_prefix"]["label"]
+
+        # Vulnerable sample blocked by Tree-sitter AST gate
+        bad = client.post("/api/demo/analyze", json={"sample_id": "security_blocked"})
+        assert bad.status_code == 200
+        assert bad.json()["security_report"]["valid"] is False
+        assert bad.json()["security_report"]["finding_count"] >= 3
+
+        # Oversized demo input rejected
+        too_big = client.post("/api/demo/analyze", json={"code_content": "x = 1\n" * 600})
+        assert too_big.status_code == 413
+
+        # Demo metrics endpoint returns real JSON counters
+        dm = client.get("/api/demo/metrics")
+        assert dm.status_code == 200
+        assert dm.json()["metrics"]["http_requests_total"] >= 1
+
+        # Protected /v1 endpoint still requires auth even in demo mode
+        assert client.get("/status").status_code == 401

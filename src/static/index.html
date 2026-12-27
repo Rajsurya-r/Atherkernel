@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="aether-model-id" content="__AETHER_MODEL_ID__">
+  <meta name="aether-version" content="__AETHER_VERSION__">
+  <meta name="aether-demo-mode" content="__AETHER_DEMO_MODE__">
+  <title>AetherKernel — Code Property Graph, Security Gate &amp; Governance Demo</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>AetherKernel <span class="ver">v__AETHER_VERSION__</span></h1>
+        <p class="subtitle">KùzuDB CPG · Deterministic CAG Prefixing · Tree-sitter AST Security Gate · Governance Runtime</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span id="health-badge" class="badge badge-real">HEALTH: CHECKING</span>
+      <span id="mode-badge" class="badge badge-sim">MODE: __AETHER_BACKEND_MODE__</span>
+      <a class="link-btn" href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+      <a class="link-btn" href="/metrics" target="_blank" rel="noopener">/metrics</a>
+      <a class="link-btn" href="https://github.com/Rajsurya-r/Atherkernel" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="banner">
+      <div>
+        <strong>Interactive Public Demo</strong> — Inspect real <strong>KùzuDB + Tree-sitter</strong> parsing and security rules directly in your browser.
+        <span class="pill pill-real">REAL</span> = executed live by KùzuDB, Tree-sitter, and <code>ast.parse+compile</code>.
+        <span class="pill pill-sim">SIMULATED</span> = 16-token Radix KV block simulation or offline heuristic infill fallback (no GPU/vLLM required).
+      </div>
+      <div class="model-meta">Model target: <code>__AETHER_MODEL_ID__</code></div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="workbench" role="tab">Workbench &amp; CPG Graph</button>
+      <button class="tab" data-tab="security" role="tab">Security Gate Findings</button>
+      <button class="tab" data-tab="infill" role="tab">CAG Prefix &amp; Infill Demo</button>
+      <button class="tab" data-tab="metrics" role="tab">Health &amp; Telemetry</button>
+    </nav>
+
+    <section class="controls-bar">
+      <div class="control-group">
+        <label for="sample-select">Sample Module</label>
+        <select id="sample-select"></select>
+      </div>
+      <div class="control-group">
+        <label for="target-input">Target Function</label>
+        <input id="target-input" type="text" maxlength="200" placeholder="dispatch_packet">
+      </div>
+      <div class="control-group small">
+        <label for="hops-select">Hops</label>
+        <select id="hops-select">
+          <option value="1">1-hop</option>
+          <option value="2" selected>2-hop</option>
+          <option value="3">3-hop</option>
+        </select>
+      </div>
+      <button id="run-btn" class="primary-btn">Analyze &amp; Run Pipeline</button>
+    </section>
+
+    <div id="error-banner" class="error-banner hidden"></div>
+
+    <!-- TAB 1: WORKBENCH & CPG GRAPH -->
+    <section id="tab-workbench" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Source Input (Python)</h2>
+            <span class="pill pill-real">REAL: Tree-sitter + KùzuDB</span>
+          </div>
+          <textarea id="code-editor" spellcheck="false" maxlength="12000"></textarea>
+          <div class="card-foot">
+            <span id="cpg-stats-line" class="muted">Waiting for analysis...</span>
+            <span id="char-count" class="muted">0 / 12000 chars</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Code Property Graph (2-Hop Highlight)</h2>
+            <span class="pill pill-real">REAL: KùzuDB Graph</span>
+          </div>
+          <div class="graph-wrap">
+            <svg id="cpg-svg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div class="legend">
+            <span><i class="dot dot-target"></i>Target</span>
+            <span><i class="dot dot-hl"></i>In Subgraph</span>
+            <span><i class="dot dot-fn"></i>Function</span>
+            <span><i class="dot dot-cls"></i>Class</span>
+            <span><i class="dot dot-mod"></i>Module</span>
+          </div>
+          <div id="node-inspector" class="inspector muted">Click any graph node to inspect its signature and preview.</div>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-card">
+          <div class="kpi-label">CPG Traversal (Cold / Warm) <span class="pill pill-real">REAL</span></div>
+          <div id="kpi-cpg-latency" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tree-sitter Security Gate <span class="pill pill-real">REAL</span></div>
+          <div id="kpi-security" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Radix 16-Tok Block Reuse <span class="pill pill-sim">SIM</span></div>
+          <div id="kpi-kv" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Confidence / HITL Decision <span class="pill pill-real">REAL GATE</span></div>
+          <div id="kpi-hitl" class="kpi-val">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SECURITY GATE -->
+    <section id="tab-security" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Tree-sitter AST Security Gatekeeper (AK-SEC-001 to AK-SEC-012)</h2>
+          <span class="pill pill-real">REAL: Tree-sitter CST</span>
+        </div>
+        <p id="sec-summary" class="summary-line">Run analysis to inspect security findings.</p>
+        <div class="table-wrap">
+          <table id="sec-table">
+            <thead>
+              <tr>
+                <th>Rule ID</th>
+                <th>Severity</th>
+                <th>Line:Col</th>
+                <th>Message</th>
+                <th>Snippet</th>
+              </tr>
+            </thead>
+            <tbody id="sec-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CAG PREFIX & INFILL -->
+    <section id="tab-infill" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Deterministic CAG Prefix (Lexicographically Sorted)</h2>
+            <span class="pill pill-real">REAL: KùzuDB</span>
+          </div>
+          <div class="meta-strip">
+            <span>SHA-256: <code id="prefix-sha">—</code></span>
+            <span>Symbols: <code id="prefix-symbols">—</code></span>
+          </div>
+          <pre id="prefix-output" class="code-box"></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>FIM Infill &amp; Verification Sandbox</h2>
+            <span id="infill-badge" class="pill pill-sim">SIMULATED FALLBACK</span>
+          </div>
+          <div class="form-row">
+            <label for="prefix-input">Cursor Prefix</label>
+            <textarea id="prefix-input" class="mini-ta" spellcheck="false"></textarea>
+          </div>
+          <div class="form-row">
+            <label for="suffix-input">Cursor Suffix</label>
+            <textarea id="suffix-input" class="mini-ta" spellcheck="false"></textarea>
+          </div>
+          <div class="verdict-strip" id="verdict-strip">Run analysis to verify infill output.</div>
+          <pre id="infill-output" class="code-box"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: HEALTH & METRICS -->
+    <section id="tab-metrics" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Runtime Readiness &amp; Probes</h2>
+            <span class="pill pill-real">REAL: Live Process</span>
+          </div>
+          <div id="health-details" class="kv-list"></div>
+          <div class="probe-links">
+            <a class="link-btn" href="/health" target="_blank" rel="noopener">GET /health</a>
+            <a class="link-btn" href="/healthz" target="_blank" rel="noopener">GET /healthz</a>
+            <a class="link-btn" href="/readyz" target="_blank" rel="noopener">GET /readyz</a>
+            <a class="link-btn" href="/metrics" target="_blank" rel="noopener">GET /metrics</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Live Prometheus Telemetry Summary</h2>
+            <span class="pill pill-real">REAL: Counters</span>
+          </div>
+          <div id="metrics-details" class="kv-list"></div>
+          <button id="refresh-metrics-btn" class="secondary-btn">Refresh Telemetry</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>AetherKernel MIT License · No default API keys · Strict rate limiting &amp; CSP · Zero GPU required in Demo Mode</span>
+    <span id="backend-warning" class="muted"></span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

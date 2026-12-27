@@ -3,6 +3,7 @@ name: AetherKernel CI Pipeline
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
 
@@ -13,7 +14,7 @@ env:
 
 jobs:
   test:
-    name: Test, Lint, Typecheck & Eval Smoke (Py ${{ matrix.python-version }})
+    name: Test, Lint, Typecheck, Coverage Gate & Eval Smoke (Py ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -48,8 +49,8 @@ jobs:
       - name: Type check (mypy)
         run: mypy src
 
-      - name: Run unit and integration test suite
-        run: python -m pytest tests/ -v --cov=src --cov-report=term-missing
+      - name: Run tests with 85% coverage gate
+        run: python -m pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85
 
       - name: Run evaluation harness smoke check
         run: python -m eval.run_eval --quick --output-dir /tmp/aether_eval_ci
@@ -78,24 +79,31 @@ jobs:
       - name: Dependency vulnerability check (pip-audit)
         run: pip-audit -r requirements.txt --strict --progress-spinner off
 
-      - name: Verify no hardcoded E:\ paths remain
+      - name: Verify no hardcoded E:\ paths or default secrets remain
         run: |
           python -c "
           from pathlib import Path
-          needles = ['E:\\\\huggingface_cache', 'E:\\\\torch_cache', 'E:/huggingface_cache', 'E:/torch_cache']
-          files = list(Path('src').glob('*.py')) + list(Path('train').glob('*.py')) + list(Path('eval').glob('*.py')) + [Path('serve_model.py'), Path('main.py')]
-          bad = [f'{fp}:{n}' for fp in files for n in needles if n in fp.read_text(encoding='utf-8')]
-          assert not bad, f'Found hardcoded paths: {bad}'
-          print('No hardcoded E: paths found.')
+          bad_paths = ['E:\\\\huggingface_cache', 'E:\\\\torch_cache', 'E:/huggingface_cache', 'E:/torch_cache']
+          bad_secrets = ['change-me-local-dev-key', 'change-me-in-prod']
+          code_files = list(Path('src').glob('*.py')) + list(Path('train').glob('*.py')) + list(Path('eval').glob('*.py')) + [Path('serve_model.py'), Path('main.py')]
+          cfg_files = [Path('docker-compose.yml'), Path('.env.example'), Path('render.yaml')]
+          hits = [f'{fp}:{n}' for fp in code_files for n in bad_paths if n in fp.read_text(encoding='utf-8')]
+          hits += [f'{fp}:{s}' for fp in code_files + cfg_files for s in bad_secrets if s in fp.read_text(encoding='utf-8')]
+          assert not hits, f'Forbidden literals found: {hits}'
+          print('No hardcoded E: paths or default secrets found.')
           "
 
       - name: Validate Docker Compose manifests
         run: |
+          AETHER_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')" \
+          GRAFANA_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')" \
           docker compose -f docker-compose.yml config --quiet
+          AETHER_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')" \
+          GRAFANA_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')" \
           docker compose -f docker-compose.yml -f docker-compose.vllm.yml config --quiet
 
-  docker-build:
-    name: Docker Image Build Check
+  docker-smoke:
+    name: Docker Build & Smoke Test (/health, /docs, Demo, Auth)
     runs-on: ubuntu-latest
 
     steps:
@@ -104,3 +112,56 @@ jobs:
 
       - name: Build runtime image
         run: docker build -t aetherkernel:ci .
+
+      - name: Start container and smoke test endpoints
+        run: |
+          SMOKE_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          docker run -d --name aether-smoke -p 18000:8000 \
+            -e AETHER_DEMO_MODE=true \
+            -e AETHER_AUTH_REQUIRED=true \
+            -e AETHER_API_KEY="$SMOKE_KEY" \
+            -e AETHER_INFERENCE_BACKEND=stub \
+            aetherkernel:ci
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18000/health > /dev/null; then
+              echo "Container healthy on attempt $i"
+              break
+            fi
+            sleep 1
+          done
+
+          curl -sf http://127.0.0.1:18000/health | python3 -m json.tool
+          curl -sf http://127.0.0.1:18000/healthz | python3 -m json.tool
+          curl -sf http://127.0.0.1:18000/readyz | python3 -m json.tool
+          DOCS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18000/docs)
+          echo "/docs -> HTTP $DOCS_CODE"
+          test "$DOCS_CODE" -eq 200
+
+          UI_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18000/)
+          echo "/ -> HTTP $UI_CODE"
+          test "$UI_CODE" -eq 200
+
+          METRICS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18000/metrics)
+          echo "/metrics -> HTTP $METRICS_CODE"
+          test "$METRICS_CODE" -eq 200
+
+          UNAUTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18000/status)
+          echo "/status (unauth) -> HTTP $UNAUTH_CODE"
+          test "$UNAUTH_CODE" -eq 401
+
+          AUTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "X-API-Key: $SMOKE_KEY" http://127.0.0.1:18000/status)
+          echo "/status (auth) -> HTTP $AUTH_CODE"
+          test "$AUTH_CODE" -eq 200
+
+          DEMO_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d '{"sample_id":"security_blocked"}' http://127.0.0.1:18000/api/demo/analyze)
+          echo "/api/demo/analyze -> HTTP $DEMO_CODE"
+          test "$DEMO_CODE" -eq 200
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker logs aether-smoke || true
+
+      - name: Clean up smoke container
+        if: always()
+        run: docker rm -f aether-smoke || true

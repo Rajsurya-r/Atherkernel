@@ -13,9 +13,10 @@ FROM python:3.11-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     AETHER_HOST=0.0.0.0 \
-    AETHER_PORT=8000 \
+    PORT=8000 \
     AETHER_DB_PATH=/data/aether_kuzu_db \
-    AETHER_HITL_DB_PATH=/data/aether_hitl.sqlite3
+    AETHER_HITL_DB_PATH=/data/aether_hitl.sqlite3 \
+    AETHER_AUTH_REQUIRED=true
 
 RUN groupadd --system aether && useradd --system --gid aether --create-home aether \
     && mkdir -p /app /data && chown -R aether:aether /app /data
@@ -30,6 +31,6 @@ USER aether
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+  CMD python -c "import os, urllib.request; port = os.getenv('PORT', '8000'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=3)"
 
-CMD ["uvicorn", "src.api:get_default_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec uvicorn src.api:get_default_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]

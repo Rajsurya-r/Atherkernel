@@ -17,20 +17,24 @@ import logging
 import math
 import re
 import secrets
+import tempfile
 import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, AsyncIterator, Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.agent_gatekeeper import AetherGatekeeper
 from src.config import Settings, get_settings
 from src.cpg_engine import AetherCPG, RadixPrefixCache
+from src.demo_samples import DEMO_SAMPLES, get_demo_sample
 from src.hitl_store import HITLStore
 from src.inference import InferenceRouter
 from src.logging_config import configure_logging, log_event, request_id_var
@@ -40,6 +44,8 @@ from src.telemetry_dora import AetherTelemetry
 logger = logging.getLogger(__name__)
 
 _REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_INDEX_TEMPLATE = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
 
 class TokenBucketRateLimiter:
@@ -115,6 +121,15 @@ class HITLDecisionRequest(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class DemoAnalyzeRequest(BaseModel):
+    sample_id: Optional[str] = Field(default=None, max_length=64)
+    code_content: Optional[str] = Field(default=None, max_length=65_536)
+    target_function: Optional[str] = Field(default=None, max_length=200)
+    max_hops: int = Field(default=2, ge=1, le=3)
+    prefix_code: str = Field(default="", max_length=4096)
+    suffix_code: str = Field(default="", max_length=4096)
+
+
 # ----------------------------- App Factory ---------------------------------
 
 
@@ -173,6 +188,11 @@ def create_app(
         rate_per_minute=cfg.rate_limit_per_minute,
         burst=cfg.rate_limit_burst,
     )
+    demo_limiter = TokenBucketRateLimiter(
+        rate_per_minute=cfg.demo_rate_limit_per_minute,
+        burst=cfg.demo_rate_limit_burst,
+    )
+    started_monotonic = time.monotonic()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -205,9 +225,13 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=cors_origins,
+            allow_credentials=False,
             allow_methods=["GET", "POST"],
             allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
         )
+
+    if _STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
     app.state.settings = cfg
     app.state.cpg = cpg_engine
@@ -215,6 +239,7 @@ def create_app(
     app.state.hitl = hitl
     app.state.telemetry = metrics
     app.state.rate_limiter = limiter
+    app.state.demo_rate_limiter = demo_limiter
 
     def require_auth(request: Request) -> None:
         if not cfg.auth_required:
@@ -233,10 +258,10 @@ def create_app(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-    def require_rate_limit(request: Request, response: Response) -> None:
+    def _apply_limiter(active_limiter: TokenBucketRateLimiter, request: Request, response: Response) -> None:
         fp = _client_fingerprint(request)
-        allowed, remaining, reset_ts, retry_after = limiter.allow(fp)
-        response.headers["X-RateLimit-Limit"] = str(cfg.rate_limit_per_minute)
+        allowed, remaining, reset_ts, retry_after = active_limiter.allow(fp)
+        response.headers["X-RateLimit-Limit"] = str(active_limiter.rate_per_minute)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
         response.headers["X-RateLimit-Reset"] = str(reset_ts)
         if not allowed:
@@ -245,11 +270,22 @@ def create_app(
                 detail="Rate limit exceeded. Retry later.",
                 headers={
                     "Retry-After": str(max(1, math.ceil(retry_after))),
-                    "X-RateLimit-Limit": str(cfg.rate_limit_per_minute),
+                    "X-RateLimit-Limit": str(active_limiter.rate_per_minute),
                     "X-RateLimit-Remaining": "0",
                     "X-RateLimit-Reset": str(reset_ts),
                 },
             )
+
+    def require_rate_limit(request: Request, response: Response) -> None:
+        _apply_limiter(limiter, request, response)
+
+    def require_demo_enabled(request: Request, response: Response) -> None:
+        if not cfg.demo_mode:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Demo mode is disabled. Set AETHER_DEMO_MODE=true to enable.",
+            )
+        _apply_limiter(demo_limiter, request, response)
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next: Any) -> Response:
@@ -303,7 +339,8 @@ def create_app(
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         if response.headers.get("content-type", "").startswith("text/html"):
             response.headers["Content-Security-Policy"] = (
-                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
             )
 
         if cfg.metrics_enabled and request.url.path != "/metrics":
@@ -325,45 +362,163 @@ def create_app(
         request_id_var.reset(token)
         return response
 
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
+    def _render_dashboard() -> HTMLResponse:
         backend_status = inf_router.status()
         safe_model = html.escape(cfg.model_id, quote=True)
         safe_mode = html.escape(str(backend_status["configured_mode"]), quote=True)
         safe_version = html.escape(cfg.app_version, quote=True)
-        safe_auth = "ENABLED" if cfg.auth_required else "DISABLED"
-        page = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>AetherKernel Runtime Status</title>
-  <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #c9d1d9; display: flex; justify-content: center; align-items: center; min-height: 92vh; margin: 0; }}
-    .card {{ background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 32px; width: 560px; max-width: 92vw; }}
-    h1 {{ color: #58a6ff; margin: 0 0 18px 0; font-size: 22px; }}
-    .badge {{ display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #238636; color: #fff; }}
-    .row {{ margin: 10px 0; font-size: 14px; }}
-    code {{ background: #21262d; padding: 2px 6px; border-radius: 4px; color: #79c0ff; }}
-    a {{ color: #58a6ff; }}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h1>AetherKernel Runtime v{safe_version}</h1>
-    <div class="row"><strong>Status:</strong> <span class="badge">ONLINE</span></div>
-    <div class="row"><strong>Model ID:</strong> <code>{safe_model}</code></div>
-    <div class="row"><strong>Backend Mode:</strong> <code>{safe_mode}</code></div>
-    <div class="row"><strong>API Auth:</strong> <code>{safe_auth}</code></div>
-    <div class="row"><strong>Endpoints:</strong> <code>/healthz</code>, <code>/readyz</code>, <code>/metrics</code>, <code>/v1/infill</code></div>
-    <div class="row"><strong>OpenAPI Docs:</strong> <a href="/docs">/docs</a></div>
-  </div>
-</body>
-</html>"""
-        return HTMLResponse(content=page)
+        safe_demo = "true" if cfg.demo_mode else "false"
+        rendered = (
+            _INDEX_TEMPLATE.replace("__AETHER_MODEL_ID__", safe_model)
+            .replace("__AETHER_VERSION__", safe_version)
+            .replace("__AETHER_DEMO_MODE__", safe_demo)
+            .replace("__AETHER_BACKEND_MODE__", safe_mode)
+        )
+        return HTMLResponse(content=rendered)
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> HTMLResponse:
+        return _render_dashboard()
+
+    @app.get("/demo", response_class=HTMLResponse)
+    def demo_page() -> HTMLResponse:
+        return _render_dashboard()
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": cfg.app_version,
+            "demo_mode": cfg.demo_mode,
+            "uptime_seconds": round(time.monotonic() - started_monotonic, 2),
+            "cpg_ok": cpg_engine.ping(),
+        }
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "version": cfg.app_version}
+
+    @app.get("/api/demo/info", dependencies=[Depends(require_demo_enabled)])
+    def demo_info() -> dict[str, Any]:
+        backend_status = inf_router.status()
+        return {
+            "demo_mode": True,
+            "version": cfg.app_version,
+            "model_id": cfg.model_id,
+            "backend_mode": backend_status["configured_mode"],
+            "is_vllm_connected": bool(backend_status["vllm"].get("available")),
+            "max_code_chars": cfg.demo_max_code_chars,
+            "labels": {
+                "cpg_graph": "REAL (Tree-sitter + KuzuDB)",
+                "security_gate": "REAL (Tree-sitter CST rules AK-SEC-001..012)",
+                "compilation_sandbox": "REAL (ast.parse + compile)",
+                "radix_kv_reuse": "SIMULATED (16-token block prefix cache simulator)",
+                "inference_infill": (
+                    "LIVE (vLLM)"
+                    if backend_status["vllm"].get("available")
+                    else "SIMULATED (offline deterministic fallback; no GPU required)"
+                ),
+            },
+            "samples": DEMO_SAMPLES,
+        }
+
+    @app.get("/api/demo/metrics", dependencies=[Depends(require_demo_enabled)])
+    def demo_metrics() -> dict[str, Any]:
+        return {"metrics": metrics.snapshot(), "label": "REAL (in-process Prometheus counters)"}
+
+    @app.post("/api/demo/analyze", dependencies=[Depends(require_demo_enabled)])
+    def demo_analyze(req: DemoAnalyzeRequest) -> dict[str, Any]:
+        sample = get_demo_sample(req.sample_id) if req.sample_id else None
+        if req.sample_id and sample is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Unknown demo sample_id '{req.sample_id}'.",
+            )
+        code_content = (
+            req.code_content if req.code_content is not None else (sample["code_content"] if sample else "")
+        )
+        if not code_content.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Provide code_content or a valid sample_id.",
+            )
+        if len(code_content) > cfg.demo_max_code_chars:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Demo input exceeds limit ({cfg.demo_max_code_chars} chars).",
+            )
+
+        module_name = sample["module_name"] if sample else "demo_module"
+        file_path = sample["file_path"] if sample else "demo/snippet.py"
+        prefix_code = req.prefix_code or (sample["prefix_code"] if sample else "def demo_fn():\n")
+        suffix_code = req.suffix_code or (sample["suffix_code"] if sample else "")
+
+        with tempfile.TemporaryDirectory(prefix="aether_demo_req_") as tmpdir:
+            with AetherCPG(db_path=str(Path(tmpdir) / "demo_cpg")) as temp_cpg:
+                ingest_stats = temp_cpg.ingest_code(module_name, file_path, code_content)
+                graph_base = temp_cpg.export_graph_json(target_function=None, max_hops=req.max_hops)
+                fn_names = [n["label"] for n in graph_base["nodes"] if n["kind"] == "function"]
+                target_fn = (
+                    req.target_function
+                    or (sample["target_function"] if sample else None)
+                    or (fn_names[-1] if fn_names else "")
+                )
+                graph = temp_cpg.export_graph_json(target_function=target_fn or None, max_hops=req.max_hops)
+                cold = temp_cpg.extract_prefix_with_stats(target_fn, max_hops=req.max_hops, use_cache=False)
+                _ = temp_cpg.extract_prefix_with_stats(target_fn, max_hops=req.max_hops, use_cache=True)
+                warm = temp_cpg.extract_prefix_with_stats(target_fn, max_hops=req.max_hops, use_cache=True)
+                cpg_stats = temp_cpg.stats()
+
+        metrics.record_cpg_traversal(cold.latency_ms, cold.cache_hit)
+        metrics.record_cpg_traversal(warm.latency_ms, warm.cache_hit)
+
+        sec_report = sec_gate.scan(code_content, infill_only=code_content)
+        local_cache = RadixPrefixCache(block_size=cfg.block_size_tokens)
+        full_prompt_sample = (
+            f"{cold.prefix}\n\n<fim_prefix>{prefix_code}<fim_suffix>{suffix_code}<fim_middle>"
+        )
+        obs1 = local_cache.observe(full_prompt_sample)
+        obs2 = local_cache.observe(full_prompt_sample)
+
+        governance = gatekeeper.execute_governance_pipeline(cold.prefix, prefix_code, suffix_code)
+        sec_findings = [(f.rule_id, f.severity) for f in sec_report.findings]
+        metrics.record_synthesis_event(
+            duration_seconds=float(governance["latency_ms"]) / 1000.0,
+            passed_sandbox=bool(sec_report.valid and governance["sandbox_valid"]),
+            kv_hit_ratio=float(obs2["request_hit_ratio"]),
+            requires_hitl=bool(governance["requires_human_approval"] or not sec_report.valid),
+            backend_used=str(governance["backend_used"]),
+            is_fallback=bool(governance["is_fallback"]),
+            security_findings=sec_findings,
+        )
+
+        return {
+            "target_function": target_fn,
+            "ingested": ingest_stats,
+            "cpg_stats": cpg_stats,
+            "graph": graph,
+            "cag_prefix": {
+                "prefix": cold.prefix,
+                "prefix_sha256": cold.prefix_sha256,
+                "symbol_count": cold.symbol_count,
+                "symbols": cold.symbols,
+                "hops": cold.hops,
+                "cold_latency_ms": round(cold.latency_ms, 4),
+                "warm_latency_ms": round(warm.latency_ms, 4),
+                "estimated_tokens": cold.estimated_tokens,
+                "label": "REAL (KuzuDB 2-hop Cypher + deterministic sort)",
+            },
+            "radix_simulation": {
+                "block_size_tokens": cfg.block_size_tokens,
+                "first_request_hit_ratio": round(float(obs1["request_hit_ratio"]), 4),
+                "second_request_hit_ratio": round(float(obs2["request_hit_ratio"]), 4),
+                "reused_blocks_second": int(obs2["reused_blocks"]),
+                "total_blocks": int(obs2["total_blocks"]),
+                "label": "SIMULATED (16-token block prefix-cache model; not GPU HBM)",
+            },
+            "security_report": sec_report.to_dict(),
+            "governance": governance,
+        }
 
     @app.get("/readyz")
     def readyz(response: Response) -> dict[str, Any]:

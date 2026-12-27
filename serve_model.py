@@ -1,10 +1,12 @@
 """Backwards-compatible launcher for the AetherKernel FastAPI runtime.
 
-All hardcoded drive paths (e.g. ``E:\\``) have been replaced with environment
-configuration via ``src.config.Settings`` (see ``.env.example``).
+Honors platform ``PORT`` env var (Render, Railway, Hugging Face Spaces) when set.
+Zero hardcoded drive letters or default API keys.
 """
 
 from __future__ import annotations
+
+import os
 
 import uvicorn
 
@@ -15,11 +17,12 @@ from src.config import get_settings
 def main() -> None:
     settings = get_settings()
     settings.configure_cache_env()
+    port = int(os.getenv("PORT", str(settings.port)))
     app = create_app(settings=settings)
     uvicorn.run(
         app,
         host=settings.host,
-        port=settings.port,
+        port=port,
         log_config=None,  # Preserve structured JSON logging from src.logging_config
     )
 

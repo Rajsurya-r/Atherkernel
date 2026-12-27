@@ -10,24 +10,25 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - AETHER_ENVIRONMENT=${AETHER_ENVIRONMENT:-development}
+      - AETHER_ENVIRONMENT=${AETHER_ENVIRONMENT:-production}
       - AETHER_HOST=0.0.0.0
-      - AETHER_PORT=8000
+      - PORT=8000
       - AETHER_LOG_LEVEL=${AETHER_LOG_LEVEL:-INFO}
       - AETHER_DB_PATH=/data/aether_kuzu_db
       - AETHER_HITL_DB_PATH=/data/aether_hitl.sqlite3
       - AETHER_INFERENCE_BACKEND=${AETHER_INFERENCE_BACKEND:-auto}
       - AETHER_VLLM_BASE_URL=${AETHER_VLLM_BASE_URL:-}
       - AETHER_ALLOW_FALLBACK=${AETHER_ALLOW_FALLBACK:-true}
+      - AETHER_DEMO_MODE=${AETHER_DEMO_MODE:-true}
       - AETHER_AUTH_REQUIRED=${AETHER_AUTH_REQUIRED:-true}
-      # Set AETHER_API_KEY in .env before running outside local development.
-      - AETHER_API_KEY=${AETHER_API_KEY:-change-me-local-dev-key}
+      # Required via .env (no default key committed in repository)
+      - AETHER_API_KEY=${AETHER_API_KEY:?Set AETHER_API_KEY in .env before starting}
       - AETHER_RATE_LIMIT_PER_MINUTE=${AETHER_RATE_LIMIT_PER_MINUTE:-60}
       - AETHER_RATE_LIMIT_BURST=${AETHER_RATE_LIMIT_BURST:-20}
     volumes:
       - aether_data:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -66,7 +67,8 @@ services:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-change-me-in-prod}
+      # Required via .env (no default password committed in repository)
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env before starting}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_AUTH_ANONYMOUS_ENABLED=false
     volumes:

@@ -171,6 +171,37 @@ class AetherTelemetry:
         """Return serialized Prometheus exposition payload and content type."""
         return generate_latest(REGISTRY), CONTENT_TYPE_LATEST
 
+    @staticmethod
+    def snapshot() -> dict[str, float]:
+        """Return a non-sensitive JSON summary of key Prometheus counters and gauges."""
+
+        def _counter_sum(metric: Counter) -> float:
+            total = 0.0
+            for fam in metric.collect():
+                for sample in fam.samples:
+                    if sample.name.endswith("_total"):
+                        total += float(sample.value)
+            return total
+
+        kv_val = 0.0
+        for fam in KV_CACHE_HIT_GAUGE.collect():
+            for sample in fam.samples:
+                kv_val = float(sample.value)
+
+        deployments = _counter_sum(DEPLOYMENT_FREQUENCY)
+        failures = _counter_sum(CHANGE_FAILURES)
+        total_synth = deployments + failures
+        cfr_pct = (failures / total_synth * 100.0) if total_synth > 0 else 0.0
+        return {
+            "deployments_total": round(deployments, 0),
+            "change_failures_total": round(failures, 0),
+            "cfr_pct": round(cfr_pct, 2),
+            "security_blocks_total": round(_counter_sum(SECURITY_BLOCKS), 0),
+            "hitl_escalations_total": round(_counter_sum(HITL_ESCALATIONS), 0),
+            "http_requests_total": round(_counter_sum(HTTP_REQUESTS), 0),
+            "kv_cache_hit_ratio": round(kv_val, 4),
+        }
+
 
 if __name__ == "__main__":
     settings = get_settings()

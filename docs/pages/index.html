@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AetherKernel — Interactive Public Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>AetherKernel <span class="ver">v1.0.0 Live Demo</span></h1>
+        <p class="subtitle">KùzuDB CPG · Deterministic CAG Prefixing · Tree-sitter AST Security Gate · Measured Benchmarks</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span id="source-badge" class="badge badge-sim">STATIC SNAPSHOT</span>
+      <a class="link-btn" href="https://github.com/Rajsurya-r/Atherkernel" target="_blank" rel="noopener">GitHub Repo</a>
+      <a class="link-btn" href="https://github.com/Rajsurya-r/Atherkernel/releases/tag/v1.0.0" target="_blank" rel="noopener">Release v1.0.0</a>
+      <a class="link-btn" href="https://render.com/deploy?repo=https://github.com/Rajsurya-r/Atherkernel" target="_blank" rel="noopener">Deploy Backend</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="banner">
+      <div>
+        <strong>Public Interactive Demo</strong> — Runs instantly in your browser using real exported <strong>KùzuDB + Tree-sitter</strong> traces (no GPU, no login).
+        <span class="pill pill-real">REAL TRACE</span> = computed by KùzuDB / Tree-sitter / pytest.
+        <span class="pill pill-sim">SIMULATED</span> = 16-token Radix KV block model or offline heuristic infill fallback.
+      </div>
+      <div class="live-connector">
+        <input id="api-url-input" type="url" placeholder="Optional live API URL (e.g. https://...)" maxlength="256">
+        <button id="connect-btn" class="secondary-btn" style="margin-top:0">Connect Live</button>
+      </div>
+    </section>
+
+    <div id="error-banner" class="error-banner hidden"></div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="workbench">Workbench &amp; CPG Graph</button>
+      <button class="tab" data-tab="security">Security Gate Findings</button>
+      <button class="tab" data-tab="infill">CAG Prefix &amp; Infill</button>
+      <button class="tab" data-tab="benchmarks">Measured Benchmarks</button>
+    </nav>
+
+    <section class="controls-bar">
+      <div class="control-group">
+        <label for="sample-select">Sample Module</label>
+        <select id="sample-select"></select>
+      </div>
+      <div class="control-group">
+        <label for="sample-desc">Description</label>
+        <div id="sample-desc" class="muted" style="font-size:13px;padding:7px 0;">Loading real demo traces...</div>
+      </div>
+      <button id="run-live-btn" class="primary-btn hidden">Analyze on Live API</button>
+    </section>
+
+    <section id="tab-workbench" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Python Source Module</h2>
+            <span class="pill pill-real">REAL TRACE</span>
+          </div>
+          <textarea id="code-editor" spellcheck="false" maxlength="12000" readonly></textarea>
+          <div class="card-foot">
+            <span id="cpg-stats-line" class="muted">—</span>
+            <span id="target-line" class="muted">Target: —</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Code Property Graph (2-Hop Highlight)</h2>
+            <span class="pill pill-real">REAL: KùzuDB</span>
+          </div>
+          <div class="graph-wrap">
+            <svg id="cpg-svg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div class="legend">
+            <span><i class="dot dot-target"></i>Target</span>
+            <span><i class="dot dot-hl"></i>In 2-Hop Subgraph</span>
+            <span><i class="dot dot-fn"></i>Function</span>
+            <span><i class="dot dot-cls"></i>Class</span>
+            <span><i class="dot dot-mod"></i>Module</span>
+          </div>
+          <div id="node-inspector" class="inspector muted">Click any graph node to inspect its signature and preview.</div>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-card">
+          <div class="kpi-label">CPG Traversal (Cold / Warm) <span class="pill pill-real">REAL</span></div>
+          <div id="kpi-cpg-latency" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tree-sitter Security Gate <span class="pill pill-real">REAL</span></div>
+          <div id="kpi-security" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Radix 16-Tok Block Reuse <span class="pill pill-sim">SIM</span></div>
+          <div id="kpi-kv" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Confidence / HITL Gate <span class="pill pill-real">REAL GATE</span></div>
+          <div id="kpi-hitl" class="kpi-val">—</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-security" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Tree-sitter AST Security Gate (AK-SEC-001 to AK-SEC-012)</h2>
+          <span class="pill pill-real">REAL: Tree-sitter CST</span>
+        </div>
+        <p id="sec-summary" class="summary-line">—</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Rule ID</th><th>Severity</th><th>Line:Col</th><th>Message</th><th>Snippet</th></tr>
+            </thead>
+            <tbody id="sec-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-infill" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Deterministic CAG Prefix (Sorted)</h2>
+            <span class="pill pill-real">REAL: KùzuDB</span>
+          </div>
+          <div class="meta-strip">
+            <span>SHA-256: <code id="prefix-sha">—</code></span>
+            <span>Symbols: <code id="prefix-symbols">—</code></span>
+          </div>
+          <pre id="prefix-output" class="code-box"></pre>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>FIM Infill &amp; Verification Sandbox</h2>
+            <span id="infill-badge" class="pill pill-sim">SIMULATED FALLBACK</span>
+          </div>
+          <div class="verdict-strip" id="verdict-strip">—</div>
+          <pre id="infill-output" class="code-box"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-benchmarks" class="tab-panel">
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head">
+          <h2>Measured 4-Axis Evaluation Results (CPU-only, Real Datasets)</h2>
+          <span class="pill pill-real">REAL: eval/run_eval.py</span>
+        </div>
+        <p id="eval-meta" class="muted" style="font-size:12.5px;margin-top:0">—</p>
+        <div id="eval-tables"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>AetherKernel MIT License · Zero secrets in repo · Public demo snapshots generated from live KùzuDB &amp; Tree-sitter runs</span>
+    <span>Optional full backend hosting: Render (<code>render.yaml</code>), Railway (<code>railway.json</code>), Hugging Face Spaces (<code>deploy/huggingface_space/</code>)</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

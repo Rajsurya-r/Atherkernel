@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     rate_limit_burst: int = Field(default=20, ge=1, le=10000)
     cors_origins: str = ""
 
+    # Public interactive demo mode (no auth on /api/demo/* only; strictly sandboxed & rate-limited)
+    demo_mode: bool = False
+    demo_max_code_chars: int = Field(default=12000, ge=256, le=65536)
+    demo_rate_limit_per_minute: int = Field(default=30, ge=1, le=1000)
+    demo_rate_limit_burst: int = Field(default=10, ge=1, le=200)
+
     # Telemetry & Caching
     metrics_enabled: bool = True
     standalone_metrics_port: int = Field(default=9100, ge=1, le=65535)
@@ -83,8 +89,13 @@ class Settings(BaseSettings):
         return keys
 
     def get_cors_origins(self) -> list[str]:
-        """Return configured CORS origins (empty disables wildcard CORS)."""
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        """Return configured CORS origins, explicitly rejecting wildcard ``*`` entries."""
+        origins: list[str] = []
+        for raw in self.cors_origins.split(","):
+            origin = raw.strip()
+            if origin and origin != "*":
+                origins.append(origin)
+        return origins
 
     def resolve_hf_cache_dir(self) -> str:
         """Resolve Hugging Face cache directory cross-platform without hardcoded drives."""

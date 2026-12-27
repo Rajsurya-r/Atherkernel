@@ -510,6 +510,99 @@ class AetherCPG:
                 totals[key] += res[key]
         return totals
 
+    def export_graph_json(self, target_function: Optional[str] = None, max_hops: int = 2) -> dict[str, Any]:
+        """Export nodes and edges for interactive UI graph visualization."""
+        if max_hops < 0 or max_hops > 5:
+            raise ValueError("max_hops must be between 0 and 5")
+
+        with self._lock:
+            highlighted: set[str] = set()
+            if target_function:
+                hl_res = self._exec(
+                    f"MATCH (f:Function {{name: $name}})-[:CALLS*0..{int(max_hops)}]->(dep:Function) "
+                    "RETURN DISTINCT dep.name;",
+                    {"name": target_function},
+                )
+                while hl_res.has_next():
+                    highlighted.add(str(self._next_row(hl_res)[0]))
+
+            nodes: list[dict[str, Any]] = []
+            edges: list[dict[str, str]] = []
+
+            mod_res = self._exec("MATCH (m:Module) RETURN m.name, m.file_path ORDER BY m.name;")
+            while mod_res.has_next():
+                row = self._next_row(mod_res)
+                mname = str(row[0])
+                nodes.append(
+                    {
+                        "id": f"mod:{mname}",
+                        "label": mname,
+                        "kind": "module",
+                        "signature": str(row[1]),
+                        "highlighted": False,
+                    }
+                )
+
+            cls_res = self._exec("MATCH (c:Class) RETURN c.name, c.bases, c.module_name ORDER BY c.name;")
+            while cls_res.has_next():
+                row = self._next_row(cls_res)
+                cname = str(row[0])
+                nodes.append(
+                    {
+                        "id": f"cls:{cname}",
+                        "label": cname,
+                        "kind": "class",
+                        "signature": f"class {cname}({row[1]})" if row[1] else f"class {cname}",
+                        "highlighted": False,
+                    }
+                )
+
+            fn_res = self._exec(
+                "MATCH (f:Function) RETURN f.name, f.signature, f.is_async, f.class_name, f.body "
+                "ORDER BY f.name;"
+            )
+            while fn_res.has_next():
+                row = self._next_row(fn_res)
+                fname = str(row[0])
+                nodes.append(
+                    {
+                        "id": f"fn:{fname}",
+                        "label": fname,
+                        "kind": "function",
+                        "signature": str(row[1]),
+                        "is_async": bool(row[2]),
+                        "class_name": str(row[3]),
+                        "body_preview": str(row[4])[:320],
+                        "highlighted": fname in highlighted,
+                        "is_target": fname == target_function,
+                    }
+                )
+
+            for kind, query, src_p, dst_p in (
+                (
+                    "CONTAINS",
+                    "MATCH (a:Module)-[:CONTAINS]->(b:Function) RETURN a.name, b.name;",
+                    "mod:",
+                    "fn:",
+                ),
+                ("DEFINES", "MATCH (a:Module)-[:DEFINES]->(b:Class) RETURN a.name, b.name;", "mod:", "cls:"),
+                (
+                    "HAS_METHOD",
+                    "MATCH (a:Class)-[:HAS_METHOD]->(b:Function) RETURN a.name, b.name;",
+                    "cls:",
+                    "fn:",
+                ),
+                ("CALLS", "MATCH (a:Function)-[:CALLS]->(b:Function) RETURN a.name, b.name;", "fn:", "fn:"),
+                ("INHERITS", "MATCH (a:Class)-[:INHERITS]->(b:Class) RETURN a.name, b.name;", "cls:", "cls:"),
+                ("IMPORTS", "MATCH (a:Module)-[:IMPORTS]->(b:Module) RETURN a.name, b.name;", "mod:", "mod:"),
+            ):
+                er = self._exec(query)
+                while er.has_next():
+                    r = self._next_row(er)
+                    edges.append({"source": f"{src_p}{r[0]}", "target": f"{dst_p}{r[1]}", "kind": kind})
+
+            return {"nodes": nodes, "edges": edges, "highlighted_functions": sorted(highlighted)}
+
     def extract_prefix_with_stats(
         self,
         target_function: str,
