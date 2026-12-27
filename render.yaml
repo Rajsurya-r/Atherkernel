@@ -24,6 +24,8 @@ services:
         value: "60"
       - key: AETHER_DEMO_RATE_LIMIT_PER_MINUTE
         value: "30"
+      - key: AETHER_CORS_ORIGINS
+        value: https://rajsurya-r.github.io
       - key: AETHER_DB_PATH
         value: /tmp/aether_kuzu_db
       - key: AETHER_HITL_DB_PATH

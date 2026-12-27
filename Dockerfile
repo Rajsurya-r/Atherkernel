@@ -18,7 +18,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     AETHER_HITL_DB_PATH=/data/aether_hitl.sqlite3 \
     AETHER_AUTH_REQUIRED=true
 
-RUN groupadd --system aether && useradd --system --gid aether --create-home aether \
+RUN groupadd --system --gid 1000 aether && useradd --system --uid 1000 --gid aether --create-home aether \
     && mkdir -p /app /data && chown -R aether:aether /app /data
 
 COPY --from=builder /install /usr/local
