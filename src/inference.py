@@ -185,7 +185,7 @@ class VLLMBackend(InferenceBackend):
         stop: tuple[str, ...] = DEFAULT_STOP_TOKENS,
         prefix_sha256: str = "",
     ) -> InferenceResult:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model_id,
             "prompt": prompt,
             "max_tokens": max_tokens,
