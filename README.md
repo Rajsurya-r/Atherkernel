@@ -1,4 +1,4 @@
-﻿[![AetherKernel CI](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml)
+[![AetherKernel CI](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajsurya-r/Atherkernel/actions/workflows/ci.yml)
 
 <div align="center">
 
@@ -59,8 +59,7 @@
 │ • Prometheus Metrics Collector (Port 9100)             │
 │ • Grafana Operational Dashboard (Port 3000)            │
 └────────────────────────────────────────────────────────┘
-
----
+```
 
 ---
 
